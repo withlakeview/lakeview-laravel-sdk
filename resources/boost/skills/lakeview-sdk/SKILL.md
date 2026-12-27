@@ -1,14 +1,16 @@
 ---
 name: lakeview-sdk
-description: 'ACTIVATE when working with the Lakeview PHP SDK. Use when a task says to use the Lakeview SDK, upload a video through the SDK, call the Lakeview API from PHP, ask what a call would cost, verify a Lakeview webhook, or reference `Lakeview\Sdk\`, `LakeviewConnector`, `LakeviewException` or the `lakeview-sdk` config. Covers the client and its resources, the Data classes, the multipart upload, dry runs, the one error type, retries and idempotency keys, and the lakeview.webhook middleware. Do NOT activate for raw /api/v1 HTTP work without the SDK.'
+description: 'ACTIVATE when working with Lakeview in a Laravel app. Use when a task says to use the Lakeview SDK, upload a video through the SDK, call the Lakeview API from PHP, ask what a call would cost, verify a Lakeview webhook, or reference `Lakeview\Sdk\`, `LakeviewConnector`, `LakeviewException` or the `lakeview-sdk` config. Covers the client and its resources, the Data classes, the multipart upload, dry runs, the one error type, retries and idempotency keys, and the lakeview.webhook middleware. Do NOT activate for raw /api/v1 HTTP work without the SDK.'
 license: MIT
 metadata:
   author: withlakeview
 ---
 
-# Lakeview PHP SDK
+# Lakeview in a Laravel app
 
-The SDK is a plain client for Lakeview's `/api/v1`. Every operation of the API is one method, generated from the API spec, under the resource and method name the API reference gives it. Written by hand are only the connection, retries, the one error type, paging, the multipart upload and the webhook signature check.
+`lakeview/laravel-sdk` brings the Lakeview PHP SDK (`lakeview/php-sdk`), which has the client and one method for every operation of the API. This package adds the config, the client from the container and the webhook middleware.
+
+**Before you write a call, read `vendor/lakeview/php-sdk/docs/methods.md`.** It lists every method and says how arguments, Data classes, uploads, dry runs, errors, retries and idempotency keys work.
 
 ## Setup
 
@@ -22,82 +24,17 @@ LAKEVIEW_SDK_WEBHOOK_SECRET=your-webhook-signing-secret
 
 ## The client
 
-Inject `Lakeview\Sdk\Lakeview`, or build one: `new Lakeview($baseUrl, $token)`. The examples call it `$lakeview`.
+Inject `Lakeview\Sdk\Lakeview`, or ask the container for it. There is no facade. In that file the examples call it `$lakeview`.
 
 ```php
 use Lakeview\Sdk\Lakeview;
 
 $lakeview = app(Lakeview::class);
 $video = $lakeview->videos()->get($videoId, include: ['renditions', 'assets']); // VideoData
+$upload = $lakeview->multipartUpload()->start(storage_path('app/intro.mp4')); // $upload->video
 ```
 
-How every method is shaped:
-
-- Its arguments are the ids of its path, then `$payload` (the request body as an array with the API's own snake_case keys), then one named argument per query parameter, `include` among them. A filter that takes several words, and `include`, is a list: `tags: ['onboarding', 'product-demo']`.
-- A write takes `idempotencyKey` as its last argument, unless the API does not read the key on it (`testAccounts()->create()`, `liveStreams()->hostPreviewGrant()`, `uploads()->resumeSession()`). Left out, the SDK makes one and resends it on each retry. Pass your own when a retry can come from a new call, such as a queued job that runs twice.
-- A list method returns a plain `list` of Data objects. Where the API pages a list, the SDK reads every page.
-- A call that can cost something has a dry run beside it, named `...DryRun()`. It sends the same request with `Prefer: dry-run`, starts nothing and returns a `CostEstimateData`.
-- An id that is empty, `.` or `..` throws before anything is sent. Any other id is percent-encoded into the path.
-
-## Data classes
-
-An answer is a read-only object under `Lakeview\Sdk\Data\`, with the fields the API spec gives its resource, in camelCase (`$video->createdAt`). A property is null only where the API can send no value. A related resource (`VideoData::$folder`) is null, and a related list (`VideoData::$renditions`) empty, unless the request asked for it with `include`. A field shown once, such as `WebhookEndpointData::$signingSecret` or a stream key, is set only on the answer that creates it: store it then. A field that holds a credential prints as `[secret]` in `var_dump()` and `print_r()` and is left out of stack-trace arguments. `dd()`, `dump()`, `json_encode()` and a log context still show it, so never pass such an object to them.
-
-## Uploading a file
-
-`$lakeview->multipartUpload()` creates the Upload Session, sends each part to storage and finalizes.
-
-```php
-use Lakeview\Sdk\Upload\UploadProgress;
-
-$result = $lakeview->multipartUpload()->start(
-    filePath: '/path/to/video.mp4',
-    onProgress: function (UploadProgress $progress): bool {
-        // $progress->bytesUploaded, ->totalBytes, ->partsCompleted, ->totalParts
-        return true; // false pauses after this part
-    },
-    sourceMetadata: ['duration_seconds' => 612, 'resolution_width' => 1920, 'resolution_height' => 1080],
-    folderId: null,
-    contentType: null, // read from the file ending when null: mp4, webm, mov, qt, mkv, ts
-);
-
-$result->session; // UploadSessionData
-$result->video;   // VideoData, or null when the callback paused the upload
-
-$result = $lakeview->multipartUpload()->resume($result->session->id, '/path/to/video.mp4'); // sends only the missing parts
-$track = $lakeview->multipartUpload()->audioTrack($videoId, '/path/to/dub.mp3', durationSeconds: 142); // AudioTrackData; aac, mp3 or wav
-```
-
-A part that storage fails is tried 3 times. Ask what an upload would cost first with `$lakeview->uploads()->createSessionDryRun([...])`.
-
-## Errors
-
-The SDK throws one error, `Lakeview\Sdk\LakeviewException`. Tell errors apart by `$kind`:
-
-- an error code of the API, such as `resource_not_found`, `validation_failed` or `rate_limited`; `unknown` for an error answer with another code or none
-- `transport`: no answer arrived on any try
-- `missing_field`: a 2xx answer left out a field the API always sends (`$field`). The request may have done its work, so read the resource again before repeating a write
-- `list_paging`: a paged list could not be read whole
-- `storage`: a request to a presigned storage URL failed for good
-- `invalid_argument`: the input cannot work; nothing was sent
-
-Its other properties: `errorCode`, `status`, `category`, `title`, `detail`, `remediation`, `retryable`, `retryAfterSeconds`, `docsUrl`, `field` and `meta` (the error document's top-level `meta`; a quota or budget refusal has the cost estimate under `cost`).
-
-```php
-use Lakeview\Sdk\LakeviewException;
-
-try {
-    $lakeview->videos()->reprocess($videoId);
-} catch (LakeviewException $exception) {
-    if ($exception->kind === 'rate_limited') {
-        // wait $exception->retryAfterSeconds
-    }
-}
-```
-
-A request is tried up to 3 times when the answer says it can be retried (or is a 429 or 5xx without saying), or when no answer arrives. Only the last failure is thrown.
-
-Finalizing an upload (also through `multipartUpload()`) and `videos()->replaceSource()` can take Lakeview 25 seconds. The SDK gives each of these calls 29 seconds in all, tries included. After a retryable error, Lakeview may still do the work: do not upload the file again before you read the Upload Session with `uploads()->get($id)`; the error's message names it after a finalize. `completed` means it worked, `finalizing` that Lakeview is still working on it, `uploading` that the call can be sent again, and `failed` or `cancelled` that a new upload is needed.
+Every failure is a `Lakeview\Sdk\LakeviewException`; tell errors apart by `$exception->kind`.
 
 ## Webhooks
 
@@ -107,251 +44,13 @@ Put the `lakeview.webhook` middleware on the route that receives deliveries. It 
 Route::post('/webhooks/lakeview', LakeviewWebhookController::class)->middleware('lakeview.webhook');
 ```
 
-## Every method
+Lakeview posts without a CSRF token, so leave the path out of CSRF checks in `bootstrap/app.php`, or Laravel answers 419.
 
-The comment gives what the method does and returns. Arguments are shown by name; the generated docblock of each method has the full description.
+## Tests
 
-### `apiTokens()`
-
-```php
-$lakeview->apiTokens()->list(); // List API tokens. Returns list<ApiTokenData>
-$lakeview->apiTokens()->revoke($tokenId); // Revoke an API token
-```
-
-### `assets()`
+The client and its resource classes are `final`, so fake the answers and do not mock the classes. Calls to the API go through Saloon: fake them with `Saloon::fake([...])` from `saloonphp/laravel-plugin`, a dev dependency of the app, by request class (`Lakeview\Sdk\Requests\Videos\GetRequest`). The parts of a file go to storage through a client of the SDK's own: fake them with `Http::fake()`, with an `ETag` header in each answer. `Http::preventStrayRequests()` covers the parts too, and `Sleep::fake()` skips the waits between tries.
 
 ```php
-$lakeview->assets()->attach($videoId, $payload); // Upload a caption track. Returns AssetData
-$lakeview->assets()->delete($assetId); // Delete a caption Asset
-$lakeview->assets()->forVideo($videoId); // List a Video's assets. Returns list<AssetData>
-$lakeview->assets()->get($assetId); // Read one Asset. Returns AssetData
-$lakeview->assets()->update($assetId, $payload); // Correct a caption track in place. Returns AssetData
+Saloon::fake([GetRequest::class => MockResponse::make($body)]);
+Http::fake(['*' => Http::response('', 200, ['ETag' => '"part"'])]);
 ```
-
-### `audioTracks()`
-
-```php
-$lakeview->audioTracks()->createUpload($videoId, $payload); // Start a standalone-audio Upload Session for a Video. Returns UploadSessionData
-$lakeview->audioTracks()->finalizeUpload($videoId, $uploadSessionId, $payload); // Finalize a standalone-audio Upload Session. Returns AudioTrackData
-$lakeview->audioTracks()->update($audioTrackId, $payload); // Relabel an audio track. Returns AudioTrackData
-```
-
-### `capabilities()`
-
-```php
-$lakeview->capabilities()->list(); // List capabilities. Returns CapabilityData
-```
-
-### `exports()`
-
-```php
-$lakeview->exports()->create($payload); // Start a whole-library export. Returns ExportOperationData
-$lakeview->exports()->get($exportId); // Poll a whole-library Export. Returns ExportOperationData
-$lakeview->exports()->manifestForVideo($videoId, $tiers); // Export a single Video as a list of presigned download URLs. Returns ExportManifestData
-```
-
-### `fieldSchemas()`
-
-```php
-$lakeview->fieldSchemas()->list(); // List field schemas. Returns list<FieldSchemaData>
-```
-
-### `folders()`
-
-```php
-$lakeview->folders()->create($payload, $include); // Create a Folder. Returns FolderData
-$lakeview->folders()->createShareLink($folderId, $payload); // Create a Folder share link. Returns CreatedFolderShareLinkData
-$lakeview->folders()->delete($folderId); // Delete a Folder
-$lakeview->folders()->get($folderId, $include); // Retrieve a Folder. Returns FolderData
-$lakeview->folders()->list($parentId, $include); // List Folders. Returns list<FolderData>
-$lakeview->folders()->move($folderId, $payload, $include); // Move a Folder. Returns FolderData
-$lakeview->folders()->revokeShareLink($shareLinkId); // Revoke a Folder share link
-$lakeview->folders()->shareLinks($folderId); // List a Folder's share links. Returns list<FolderShareLinkData>
-$lakeview->folders()->update($folderId, $payload, $include); // Rename a Folder. Returns FolderData
-```
-
-### `imports()`
-
-```php
-$lakeview->imports()->createFromUrl($payload); // Create a Video from a caller-controlled URL. Returns ImportOperationData
-$lakeview->imports()->get($importId); // Poll an Import. Returns ImportOperationData
-$lakeview->imports()->retry($importId); // Retry an Import. Returns ImportOperationData
-```
-
-### `liveEvents()`
-
-```php
-$lakeview->liveEvents()->addFile($liveEventId, ['file' => $path]); // Add a PDF for the viewers. Returns EventFileData
-$lakeview->liveEvents()->cancel($liveEventId); // Cancel a Live Event. Returns LiveEventData
-$lakeview->liveEvents()->create($payload); // Create a Live Event. Returns LiveEventData
-$lakeview->liveEvents()->createGuestLink($liveEventId); // Make a Studio guest link. Returns StudioGuestLinkData
-$lakeview->liveEvents()->createRegistration($liveEventId, $payload); // Add a registration. Returns AddedLiveEventRegistrationData
-$lakeview->liveEvents()->deleteFile($liveEventId, $eventFileId); // Remove a file
-$lakeview->liveEvents()->deleteRegistration($liveEventId, $registrationId); // Remove a registration
-$lakeview->liveEvents()->files($liveEventId); // List a Live Event's files. Returns list<EventFileData>
-$lakeview->liveEvents()->get($liveEventId); // Read a Live Event. Returns LiveEventData
-$lakeview->liveEvents()->getRegistration($liveEventId, $registrationId); // Read a registration. Returns LiveEventRegistrationData
-$lakeview->liveEvents()->list($state, $from, $to); // List the caller's Live Events. Returns list<LiveEventData>
-$lakeview->liveEvents()->registrations($liveEventId); // List a Live Event's registrations. Returns list<LiveEventRegistrationData>
-$lakeview->liveEvents()->replaceFile($liveEventId, $eventFileId, ['file' => $path]); // Replace a file. Returns EventFileData
-$lakeview->liveEvents()->reschedule($liveEventId, $payload); // Reschedule a Live Event. Returns LiveEventData
-$lakeview->liveEvents()->revokeGuestLink($liveEventId); // Revoke the Studio guest link
-$lakeview->liveEvents()->sendRegistrationLink($liveEventId, $registrationId); // Send a registrant their link again
-$lakeview->liveEvents()->shareFile($liveEventId, $eventFileId); // Show a prepared file to the viewers. Returns EventFileData
-$lakeview->liveEvents()->update($liveEventId, $payload); // Edit a Live Event. Returns LiveEventData
-```
-
-### `liveStreams()`
-
-```php
-$lakeview->liveStreams()->addRestreamDestination($liveStreamId, $payload); // Add a restream destination. Returns RestreamDestinationData
-$lakeview->liveStreams()->changeRestreamDestination($liveStreamId, $restreamDestinationId, $payload); // Change a restream destination. Returns RestreamDestinationData
-$lakeview->liveStreams()->end($liveStreamId); // End or cancel a Live Stream. Returns LiveStreamData
-$lakeview->liveStreams()->get($liveStreamId); // Read a Live Stream. Returns LiveStreamData
-$lakeview->liveStreams()->goLive($liveStreamId); // Go Live. Returns LiveStreamData
-$lakeview->liveStreams()->hostPreviewGrant($liveStreamId); // Get a host-preview grant for a Live Stream. Returns LiveHostPreviewGrantData
-$lakeview->liveStreams()->linkRecording($liveStreamId, $payload); // Set a Live Stream's recording. Returns LiveStreamData
-$lakeview->liveStreams()->list(); // List the caller's Live Streams. Returns list<LiveStreamData>
-$lakeview->liveStreams()->markNoRecording($liveStreamId); // Say a Live Stream gets no recording. Returns LiveStreamData
-$lakeview->liveStreams()->meeting($payload); // Bring a meeting live. Returns LiveStreamData
-$lakeview->liveStreams()->playback($liveStreamId, $hlsCopy); // Fetch playback credentials for a Live Stream. Returns LivePlaybackData
-$lakeview->liveStreams()->prepare($liveStreamId); // Prepare now: ready a scheduled Live Stream for its encoder early; read its Live Preparation, preparation['state'], until it is 'ready'. Returns LiveStreamData
-$lakeview->liveStreams()->removeRestreamDestination($liveStreamId, $restreamDestinationId); // Remove a restream destination
-$lakeview->liveStreams()->reserve($payload); // Reserve an encoder Live Stream. Returns LiveStreamCredentialData
-$lakeview->liveStreams()->restreamDestinations($liveStreamId); // List a Live Stream's restream destinations. Returns list<RestreamDestinationData>
-$lakeview->liveStreams()->updateCustomFields($liveStreamId, $payload); // Update a Live Stream's custom fields. Returns LiveStreamData
-$lakeview->liveStreams()->updateScheduledStart($liveStreamId, $payload); // Move a Live Stream's scheduled start. Returns LiveStreamData
-```
-
-### `operations()`
-
-```php
-$lakeview->operations()->cancel($operationId, $include); // Cancel an Operation. Returns OperationData
-$lakeview->operations()->get($operationId, $include); // Poll an Operation. Returns OperationData
-```
-
-### `renditions()`
-
-```php
-$lakeview->renditions()->get($renditionId); // Read one Rendition. Returns RenditionData
-```
-
-### `screenings()`
-
-```php
-$lakeview->screenings()->cancel($screeningId); // Cancel a Screening. Returns ScreeningData
-$lakeview->screenings()->create($payload); // Create a Screening. Returns ScreeningData
-$lakeview->screenings()->createHlsLink($screeningId, $payload); // Create an HLS link. Returns HlsLinkData
-$lakeview->screenings()->get($screeningId); // Read a Screening. Returns ScreeningData
-$lakeview->screenings()->hlsLinks($screeningId); // List a Screening's HLS links. Returns list<HlsLinkData>
-$lakeview->screenings()->list(); // List the Team's Screenings. Returns list<ScreeningData>
-$lakeview->screenings()->playback($screeningId); // Fetch playback details for a Screening. Returns ScreeningPlaybackData
-$lakeview->screenings()->update($screeningId, $payload); // Update a Screening. Returns ScreeningData
-```
-
-### `search()`
-
-```php
-$lakeview->search()->query($q, $videoId, $videoIds, $folderId, $language, $dateFrom, $dateTo, $perVideoCap, $relaxDedup, $relaxCap); // Search video moments. Returns SearchData
-```
-
-### `stats()`
-
-```php
-$lakeview->stats()->dailyRows($from, $to, $changedSince); // List Daily Rows. Returns list<DailyRowData>
-$lakeview->stats()->liveRows($from, $to, $changedSince, $liveStreamId); // List Live Rows. Returns list<LiveRowData>
-$lakeview->stats()->totals($videoId); // Get a Video's Totals. Returns VideoTotalsData
-$lakeview->stats()->viewers($videoId, $viewerRef, $changedSince); // List a Video's Viewer Rows. Returns list<ViewerRowData>
-```
-
-### `team()`
-
-```php
-$lakeview->team()->addEmbedOrigin($payload); // Add an origin to the Team's Origin Allowlist. Returns TeamEmbedOriginsData
-$lakeview->team()->embedOrigins(); // Get the Team's embed origins. Returns TeamEmbedOriginsData
-$lakeview->team()->overageBudget(); // Get the overage budget. Returns TeamOverageBudgetData
-$lakeview->team()->removeEmbedOrigin($origin); // Remove an origin from the Team's Origin Allowlist. Returns TeamEmbedOriginsData
-$lakeview->team()->storage(); // Get storage sync status. Returns StorageSyncStatusData
-$lakeview->team()->updateOverageBudgetCents($payload); // Set or clear the overage budget. Returns TeamOverageBudgetData
-$lakeview->team()->usage(); // Get the Team's usage. Returns TeamUsageData
-```
-
-### `testAccounts()`
-
-```php
-$lakeview->testAccounts()->create(); // Create a test account. Returns TestAccountData
-```
-
-### `uploads()`
-
-```php
-$lakeview->uploads()->cancel($uploadSessionId); // Cancel an Upload Session. Returns UploadSessionData
-$lakeview->uploads()->checkDuplicate($contentHash); // Check for duplicate content. Returns DuplicateContentData
-$lakeview->uploads()->createSession($payload); // Start an Upload Session. Returns UploadSessionData
-$lakeview->uploads()->createSessionDryRun($payload); // What createSession() would cost; starts nothing. Returns CostEstimateData
-$lakeview->uploads()->finalize($uploadSessionId, $payload, $include); // Finalize an Upload Session. Returns VideoData
-$lakeview->uploads()->get($uploadSessionId); // Retrieve an Upload Session. Returns UploadSessionData
-$lakeview->uploads()->resumeSession($uploadSessionId); // Resume an Upload Session. Returns UploadSessionData
-```
-
-### `videos()`
-
-```php
-$lakeview->videos()->archive($videoId, $include); // Archive a Video. Returns VideoData
-$lakeview->videos()->correctTranscript($videoId, $payload); // Correct a Video's Transcript. Returns TranscriptData
-$lakeview->videos()->create($payload, $include); // Create a Video. Returns VideoData
-$lakeview->videos()->createWatchLink($videoId, $payload); // Create a watch link. Returns CreatedWatchLinkData
-$lakeview->videos()->delete($videoId); // Delete a Video
-$lakeview->videos()->deleteTag($tagId); // Delete a tag
-$lakeview->videos()->exportTranscript($videoId, $format); // Export a Video's Transcript. Returns TranscriptExportData
-$lakeview->videos()->get($videoId, $include); // Retrieve a Video. Returns VideoData
-$lakeview->videos()->list($folderId, $includeSubfolders, $tags, $customFieldsMissing, $notMatchingFields, $search, $status, $origin, $customFields, $include); // List Videos. Returns list<VideoData>
-$lakeview->videos()->moveToFolder($videoId, $payload, $include); // Move a Video to a Folder. Returns VideoData
-$lakeview->videos()->playback($videoId, $viewerRef); // Fetch playback credentials for a Video. Returns PlaybackData
-$lakeview->videos()->publicLink($videoId); // Get a Video's public link. Returns PublicLinkData
-$lakeview->videos()->renameTag($tagId, $payload); // Rename a tag. Returns TagData
-$lakeview->videos()->renditions($videoId); // List a Video's renditions. Returns list<RenditionData>
-$lakeview->videos()->replaceChapters($videoId, $payload); // Replace a Video's chapters. Returns ChaptersData
-$lakeview->videos()->replaceSource($videoId, $payload, $include); // Replace a Video's Source. Returns OperationData
-$lakeview->videos()->reprocess($videoId, $include); // Reprocess a Video. Returns OperationData
-$lakeview->videos()->reprocessDryRun($videoId, $include); // What reprocess() would cost; starts nothing. Returns CostEstimateData
-$lakeview->videos()->requestCaptionTranslations($videoId, $payload); // Request a caption translation. Returns list<CaptionTranslationData>
-$lakeview->videos()->requestCaptionTranslationsDryRun($videoId, $payload); // What requestCaptionTranslations() would cost; starts nothing. Returns CostEstimateData
-$lakeview->videos()->retranscribe($videoId, $payload, $include); // Transcribe a Video again. Returns VideoData
-$lakeview->videos()->retranscribeDryRun($videoId, $payload, $include); // What retranscribe() would cost; starts nothing. Returns CostEstimateData
-$lakeview->videos()->retryFailed($videoId, $include); // Retry a Video's failed stages. Returns OperationData
-$lakeview->videos()->retryFailedDryRun($videoId, $include); // What retryFailed() would cost; starts nothing. Returns CostEstimateData
-$lakeview->videos()->revokeWatchLink($watchLinkId); // Revoke a watch link
-$lakeview->videos()->tags(); // List tags. Returns list<TagData>
-$lakeview->videos()->transcribeAnyway($videoId, $include); // Transcribe a Video anyway. Returns VideoData
-$lakeview->videos()->transcribeAnywayDryRun($videoId, $include); // What transcribeAnyway() would cost; starts nothing. Returns CostEstimateData
-$lakeview->videos()->transcript($videoId); // Fetch a Video's Transcript. Returns TranscriptData
-$lakeview->videos()->turnOffPublicLink($videoId); // Turn off a Video's public link
-$lakeview->videos()->turnOnPublicLink($videoId); // Turn on a Video's public link. Returns PublicLinkData
-$lakeview->videos()->update($videoId, $payload, $include); // Update a Video's metadata. Returns VideoData
-$lakeview->videos()->watchLinks($videoId); // List a Video's watch links. Returns list<WatchLinkData>
-```
-
-### `viewers()`
-
-```php
-$lakeview->viewers()->delete($viewerRef); // Delete a viewer
-```
-
-### `webhookEndpoints()`
-
-```php
-$lakeview->webhookEndpoints()->create($payload); // Create a webhook endpoint. Returns WebhookEndpointData
-$lakeview->webhookEndpoints()->deadLetters(); // List webhook dead letters. Returns list<WebhookDeadLetterData>
-$lakeview->webhookEndpoints()->delete($webhookEndpointId); // Delete a webhook endpoint
-$lakeview->webhookEndpoints()->deliveryAttempts(); // List webhook delivery attempts. Returns list<WebhookDeliveryAttemptData>
-$lakeview->webhookEndpoints()->get($webhookEndpointId); // Get a webhook endpoint. Returns WebhookEndpointData
-$lakeview->webhookEndpoints()->list(); // List webhook endpoints. Returns list<WebhookEndpointData>
-$lakeview->webhookEndpoints()->replayDeadLetter($deadLetterId); // Replay a webhook dead letter. Returns WebhookDeadLetterData
-$lakeview->webhookEndpoints()->rotateSecret($webhookEndpointId); // Rotate the signing secret. Returns WebhookEndpointData
-$lakeview->webhookEndpoints()->update($webhookEndpointId, $payload); // Update a webhook endpoint. Returns WebhookEndpointData
-```
-
-## Confirm against the live contract
-
-**The live spec wins on any disagreement with this document.** `https://withlakeview.com/docs/llms.txt` links the OpenAPI spec and the API reference. `$lakeview->capabilities()->list()` says what this token can do and what each operation counts against.

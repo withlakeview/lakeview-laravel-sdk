@@ -1,22 +1,23 @@
 {
     "name": "lakeview/laravel-sdk",
-    "description": "Laravel client for the Lakeview video hosting and live streaming API.",
+    "description": "Laravel package for the Lakeview video hosting and live streaming API.",
     "keywords": ["lakeview", "laravel", "video", "video-hosting", "live-streaming", "streaming", "transcoding", "hls", "api", "sdk"],
     "homepage": "https://withlakeview.com",
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "composer-runtime-api": "^2.0",
         "guzzlehttp/guzzle": "^7.6 || ^8.0",
         "illuminate/contracts": "^12.0 || ^13.0",
         "illuminate/http": "^12.0 || ^13.0",
         "illuminate/routing": "^12.0 || ^13.0",
         "illuminate/support": "^12.0 || ^13.0",
+        "lakeview/php-sdk": "^0.18",
         "saloonphp/saloon": "^4.4"
     },
     "require-dev": {
         "evilmartians/lefthook": "^2.2",
         "laravel/pint": "^1.18",
+        "laravel/telescope": "^5.0",
         "nikic/php-parser": "^5.0",
         "orchestra/testbench": "^10.0 || ^11.1",
         "pestphp/pest": "^4.0 || ^5.0",
@@ -26,12 +27,12 @@
     },
     "autoload": {
         "psr-4": {
-            "Lakeview\\Sdk\\": "src/"
+            "Lakeview\\Laravel\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Lakeview\\Sdk\\Tests\\": "tests/"
+            "Lakeview\\Laravel\\Tests\\": "tests/"
         }
     },
     "scripts": {
@@ -70,7 +71,7 @@
     "extra": {
         "laravel": {
             "providers": [
-                "Lakeview\\Sdk\\LakeviewSdkServiceProvider"
+                "Lakeview\\Laravel\\LakeviewServiceProvider"
             ]
         }
     },

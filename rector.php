@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Rector\CodeQuality\Rector\Catch_\ThrowWithPreviousExceptionRector;
 use Rector\Config\RectorConfig;
 
 // The system temp dir is shared by every checkout, so a cache there can point at a deleted one.
@@ -16,10 +15,6 @@ return RectorConfig::configure()
     ->withPaths([
         __DIR__.'/src',
         __DIR__.'/tests',
-    ])
-    ->withSkip([
-        // Chaining the Guzzle exception as `previous` would carry the full presigned URL, credential included.
-        ThrowWithPreviousExceptionRector::class,
     ])
     ->withPhpSets()
     ->withPreparedSets(

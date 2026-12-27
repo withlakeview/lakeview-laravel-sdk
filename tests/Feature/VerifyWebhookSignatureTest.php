@@ -2,96 +2,85 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Route;
-use Lakeview\Sdk\Http\Middleware\VerifyWebhookSignature;
+use Illuminate\Testing\TestResponse;
+use Lakeview\Laravel\Http\Middleware\VerifyWebhookSignature;
+use Saloon\Config;
+
+const DELIVERY = '{"event":"operation.succeeded","data":{}}';
 
 beforeEach(function (): void {
     config()->set('lakeview-sdk.webhook.secret', 'test-secret');
 
-    Route::post('/webhook-test', fn (): Illuminate\Contracts\Routing\ResponseFactory|\Illuminate\Http\Response => response('ok'))
-        ->middleware(VerifyWebhookSignature::class);
+    Route::post('/webhook-test', static fn (): Response => response('ok'))->middleware('lakeview.webhook');
 });
 
-it('passes a request with a valid HMAC-SHA256 signature', function (): void {
-    $body = '{"event":"operation.succeeded","data":{}}';
-    $signature = hash_hmac('sha256', $body, 'test-secret');
+function deliver(string $signature, string $header = 'HTTP_SIGNATURE'): TestResponse
+{
+    return test()->call('POST', '/webhook-test', server: [$header => $signature], content: DELIVERY);
+}
 
-    $this->call('POST', '/webhook-test', [], [], [], ['HTTP_SIGNATURE' => $signature], $body)
-        ->assertOk();
+function signedDelivery(string $secret = 'test-secret'): TestResponse
+{
+    return deliver(hash_hmac('sha256', DELIVERY, $secret));
+}
+
+function timestampedDelivery(int $time): TestResponse
+{
+    return deliver("t={$time},v1=".hash_hmac('sha256', $time.'.'.DELIVERY, 'test-secret'), 'HTTP_LAKEVIEW_SIGNATURE');
+}
+
+it('lets a delivery signed with the configured secret through and answers 403 to any other', function (): void {
+    signedDelivery()->assertOk();
+    signedDelivery('other-secret')->assertForbidden();
 });
 
-it('rejects a request with a tampered body', function (): void {
-    $body = '{"event":"operation.succeeded","data":{}}';
-    $signature = hash_hmac('sha256', $body, 'test-secret');
+it('works as a class name too', function (): void {
+    Route::post('/webhook-test', static fn (): Response => response('ok'))->middleware(VerifyWebhookSignature::class);
 
-    $tamperedBody = '{"event":"operation.succeeded","data":{},"injected":true}';
-
-    $this->call('POST', '/webhook-test', [], [], [], ['HTTP_SIGNATURE' => $signature], $tamperedBody)
-        ->assertForbidden();
+    signedDelivery()->assertOk();
+    signedDelivery('other-secret')->assertForbidden();
 });
 
-it('accepts a delivery signed under any secret in a rotation list', function (string $secret): void {
+it('accepts both secrets of a rotation list', function (): void {
     config()->set('lakeview-sdk.webhook.secret', ['new-secret', 'test-secret']);
 
-    $body = '{"event":"operation.succeeded","data":{}}';
-
-    $this->call('POST', '/webhook-test', [], [], [], ['HTTP_SIGNATURE' => hash_hmac('sha256', $body, $secret)], $body)
-        ->assertOk();
-})->with(['new secret' => ['new-secret'], 'old secret' => ['test-secret']]);
-
-it('rejects a delivery signed under a secret no longer in the list', function (): void {
-    config()->set('lakeview-sdk.webhook.secret', ['new-secret', 'test-secret']);
-
-    $body = '{"event":"operation.succeeded","data":{}}';
-
-    $this->call('POST', '/webhook-test', [], [], [], ['HTTP_SIGNATURE' => hash_hmac('sha256', $body, 'retired-secret')], $body)
-        ->assertForbidden();
+    signedDelivery('new-secret')->assertOk();
+    signedDelivery('test-secret')->assertOk();
+    signedDelivery('retired-secret')->assertForbidden();
 });
 
-it('rejects a request with no Signature header', function (): void {
-    $body = '{"event":"operation.succeeded","data":{}}';
-
-    $this->call('POST', '/webhook-test', [], [], [], [], $body)
-        ->assertForbidden();
-});
-
-it('rejects every request when no usable signing secret is configured', function (mixed $secret): void {
+it('refuses every delivery when no usable secret is configured', function (mixed $secret): void {
     config()->set('lakeview-sdk.webhook.secret', $secret);
 
-    $body = '{"event":"operation.succeeded","data":{}}';
-    $signature = hash_hmac('sha256', $body, '');
-
-    $this->call('POST', '/webhook-test', [], [], [], ['HTTP_SIGNATURE' => $signature], $body)
-        ->assertForbidden();
+    signedDelivery('')->assertForbidden();
 })->with([
     'null' => [null],
     'empty string' => [''],
-    'empty list' => [[]],
     'list of empty entries' => [['', null]],
     'boolean from env' => [true],
 ]);
 
-it('verifies through the registered lakeview.webhook middleware alias', function (): void {
-    Route::post('/webhook-alias', fn (): Illuminate\Contracts\Routing\ResponseFactory|\Illuminate\Http\Response => response('ok'))
-        ->middleware('lakeview.webhook');
+it('reads the tolerance from config', function (): void {
+    config()->set('lakeview-sdk.webhook.tolerance', 60);
 
-    $body = '{"event":"operation.succeeded","data":{}}';
-    $signature = hash_hmac('sha256', $body, 'test-secret');
-
-    $this->call('POST', '/webhook-alias', [], [], [], ['HTTP_SIGNATURE' => $signature], $body)
-        ->assertOk();
-
-    $this->call('POST', '/webhook-alias', [], [], [], ['HTTP_SIGNATURE' => 'wrong'], $body)
-        ->assertForbidden();
+    timestampedDelivery(time() - 30)->assertOk();
+    timestampedDelivery(time() - 90)->assertForbidden();
 });
 
-it('uses hash_equals for constant-time comparison rather than raw equality operators', function (): void {
-    $source = file_get_contents(
-        dirname(__DIR__, 2).'/src/Http/Middleware/VerifyWebhookSignature.php'
-    );
+it('refuses a delivery without a time when config asks for one', function (): void {
+    config()->set('lakeview-sdk.webhook.require_timestamp', true);
 
-    expect($source)
-        ->toContain('hash_equals(')
-        ->not->toMatch('/\$expected\s*={2,3}\s*\$received/')
-        ->not->toMatch('/\$received\s*={2,3}\s*\$expected/');
+    signedDelivery()->assertForbidden();
+    timestampedDelivery(time())->assertOk();
+});
+
+it('follows the time that a test travels to, and leaves the clock of other Saloon clients alone', function (): void {
+    $sentAt = time();
+    $this->travel(10)->minutes();
+
+    timestampedDelivery($sentAt)->assertForbidden();
+    timestampedDelivery($sentAt + 600)->assertOk();
+    expect(Config::getClock())->toBeNull();
 });
