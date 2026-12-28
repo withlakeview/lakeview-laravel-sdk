@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.18.0](https://github.com/withlakeview/lakeview-laravel-sdk/compare/v0.17.0...v0.18.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* the client and every API call come from [`lakeview/php-sdk`](https://github.com/withlakeview/lakeview-php-sdk), which this package requires. The service provider is `Lakeview\Laravel\LakeviewServiceProvider` and the webhook middleware class is `Lakeview\Laravel\Http\Middleware\VerifyWebhookSignature`. The install command, the `lakeview.webhook` alias, the config keys and the environment variables stay.
+
+### Features
+
+* hold only the Laravel parts, on top of lakeview/php-sdk ([#1](https://github.com/withlakeview/lakeview-laravel-sdk/issues/1)) ([b365088](https://github.com/withlakeview/lakeview-laravel-sdk/commit/b365088d431ebbed717d1b062d7fe0b9d16287ed))
+* support PHP 8.3 and 8.4, and Laravel 12 ([e9516cc](https://github.com/withlakeview/lakeview-laravel-sdk/commit/e9516ccfb2ea50330c3c5619bdf893e3c37037b9))
+
+New API calls and fixes of the client are in the [PHP SDK's changelog](https://github.com/withlakeview/lakeview-php-sdk/blob/main/CHANGELOG.md).
+
 ## [0.17.0](https://github.com/withlakeview/lakeview-php-sdk/compare/v0.16.0...v0.17.0) (2026-12-26)
 
 
