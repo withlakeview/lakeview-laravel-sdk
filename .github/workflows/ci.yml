@@ -38,8 +38,6 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           coverage: none
-          # One test reads a stack trace's arguments, which the runner's own setting drops.
-          ini-values: zend.exception_ignore_args=Off
           tools: composer
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep
       - name: Check on a fresh resolve

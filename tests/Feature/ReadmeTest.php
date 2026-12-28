@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Http;
+use Lakeview\Sdk\Requests\Videos\GetRequest;
 use PhpParser\Error;
 use PhpParser\ParserFactory;
+use Saloon\Http\Faking\MockResponse;
+use Saloon\Laravel\Facades\Saloon;
 
 /**
- * A reader pastes these snippets. One that does not parse, or calls a method the SDK
- * does not have, fails them on their first try.
+ * A reader pastes these snippets. One that does not work fails them on their first try.
  *
  * @return list<string>
  */
@@ -16,6 +19,15 @@ function readmePhpSnippets(): array
     preg_match_all('/```php\n(.*?)```/s', (string) file_get_contents(dirname(__DIR__, 2).'/README.md'), $matches);
 
     return $matches[1];
+}
+
+/** Runs the one snippet that contains the text, as an app that has it in a routes file would. */
+function runReadmeSnippet(string $text): void
+{
+    $snippets = array_values(array_filter(readmePhpSnippets(), static fn (string $snippet): bool => str_contains($snippet, $text)));
+
+    expect($snippets)->toHaveCount(1);
+    eval($snippets[0]);
 }
 
 it('has only PHP snippets that parse in the README', function (): void {
@@ -34,18 +46,27 @@ it('has only PHP snippets that parse in the README', function (): void {
         ->and($broken)->toBe([]);
 });
 
-it('calls only methods the SDK has in the README', function (): void {
-    $lakeview = new Lakeview\Sdk\Lakeview('https://api.example.test/api/v1', 'test-token');
+it('uploads a video with the quick start command', function (): void {
+    $answers = fakeUploadCalls();
+    $video = $answers['video'];
+    $video['data']['attributes']['status'] = 'ready';
+    Saloon::mockClient()->addResponse(MockResponse::make($video), GetRequest::class);
+    Http::fake(['storage.example.test/*' => Http::response('', 200, ['ETag' => '"etag"'])]);
 
-    preg_match_all('/\$lakeview->(\w+)\(\)->(\w+)\(/', implode("\n", readmePhpSnippets()), $calls, PREG_SET_ORDER);
-    $missing = [];
+    app()->useStoragePath(dirname(tempUploadFile('app/intro.mp4'), 2));
+    runReadmeSnippet('lakeview:quick-start');
 
-    foreach ($calls as [$call, $resource, $method]) {
-        if (! method_exists($lakeview, $resource) || ! method_exists($lakeview->{$resource}(), $method)) {
-            $missing[] = $call;
-        }
-    }
+    $this->artisan('lakeview:quick-start')->expectsOutput('vid-1 clip.mp4 ready')->assertSuccessful();
+});
 
-    expect($calls)->not->toBeEmpty()
-        ->and($missing)->toBe([]);
+it('receives a delivery on the webhook route', function (): void {
+    config()->set('lakeview-sdk.webhook.secret', 'test-secret');
+    runReadmeSnippet("Route::post('/webhooks/lakeview'");
+
+    $body = '{"event":"video.updated","data":{"id":"vid-1","attributes":{"status":"ready"}}}';
+    $time = time();
+    $signature = "t={$time},v1=".hash_hmac('sha256', $time.'.'.$body, 'test-secret');
+
+    $this->call('POST', '/webhooks/lakeview', server: ['HTTP_LAKEVIEW_SIGNATURE' => $signature], content: $body)->assertNoContent();
+    $this->call('POST', '/webhooks/lakeview', content: $body)->assertForbidden();
 });

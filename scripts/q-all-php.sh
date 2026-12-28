@@ -15,6 +15,10 @@
 # The binary comes from Herd (php83, php84, php85), or from PHP_83, PHP_84 or
 # PHP_85 when set. A missing binary, or one that reports another version, fails
 # rather than being skipped.
+#
+# To check this package with a PHP SDK that is not released yet, set
+# LAKEVIEW_PHP_SDK_DIR to its checkout and LAKEVIEW_PHP_SDK_VERSION to the
+# version it will get. The files that git tracks there are used.
 set -euo pipefail
 
 version="${1:-}"
@@ -38,11 +42,24 @@ if [ "$actual" != "$version" ]; then
   exit 1
 fi
 
+sdk_dir="${LAKEVIEW_PHP_SDK_DIR:-}"
+sdk_version="${LAKEVIEW_PHP_SDK_VERSION:-}"
+if [ -n "$sdk_dir" ] && [ -z "$sdk_version" ]; then
+  echo "q-all-php: set LAKEVIEW_PHP_SDK_VERSION to the version that $sdk_dir will get" >&2
+  exit 2
+fi
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/sdk-q.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
 (cd "$root" && git ls-files -z | xargs -0 tar -cf -) | tar -xf - -C "$work"
 cd "$work"
+
+if [ -n "$sdk_dir" ]; then
+  mkdir "$work/.php-sdk"
+  (cd "$sdk_dir" && git ls-files -z | xargs -0 tar -cf -) | tar -xf - -C "$work/.php-sdk"
+  "$php" "$composer" config repositories.php-sdk "$(printf '{"type": "path", "url": ".php-sdk", "options": {"symlink": false, "versions": {"lakeview/php-sdk": "%s"}}}' "$sdk_version")"
+fi
 
 # Composer starts vendor/bin tools through `#!/usr/bin/env php`, so they run
 # on whichever php is first on PATH, not the one running Composer. A php link

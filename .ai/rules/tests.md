@@ -5,9 +5,9 @@ paths:
 
 # Tests
 
-## Test our rules, not Saloon's
+## Test our rules, not the PHP SDK's
 
-A test covers behaviour the SDK owns: the endpoint and body a request sends, how a DTO reads the wire, which category an error code maps to, how polling and retries pace themselves. Saloon's own sending, Laravel's container and PHP's type checks get no test.
+A test covers what this package adds: the config that reaches the client, the middleware, how the client works with Laravel's own fakes, and what Telescope may see. The calls, the answers, the upload and the signature check have their tests in `lakeview/php-sdk`. Laravel's container, Saloon's sending and PHP's type checks get no test.
 
 ## One behaviour, one test
 
@@ -15,7 +15,7 @@ Before adding a test, grep for one that already covers the behaviour. Tests that
 
 ## Shared setup lives in tests/Pest.php
 
-A helper two test files use lives in `tests/Pest.php` or `tests/Support/`, not copied into each file. A fixture builder for a wire resource lives in `tests/Support/` and has a row in `FixtureSchemaConformanceTest`, so the spec proves the fixture. A constant two files need is declared once.
+A helper two test files use lives in `tests/Pest.php` or `tests/Support/`, not copied into each file. A constant two files need is declared once.
 
 ## A test must be able to fail
 
@@ -23,11 +23,7 @@ Arrange nothing the code under test is meant to do. Break the line the test is a
 
 ## Assert the thing the test is about
 
-Assert the record the test is about: its id, the field the code read, the body the request sent. A count (`toHaveCount(1)`) passes when the wrong row comes back, so it is never the only assertion. A test that compares a constant with its own literal proves nothing; compare it with the spec.
-
-## Two of each row in a list
-
-A test of a list endpoint fakes at least two rows that differ, and asserts each one's id in order. One row cannot show a reader that returns the first row twice or drops the rest.
+Assert the record the test is about: its id, the field the code read, the body the request sent. A count (`toHaveCount(1)`) passes when the wrong row comes back, so it is never the only assertion. A test that compares a constant with its own literal proves nothing.
 
 ## Delete what nothing calls
 

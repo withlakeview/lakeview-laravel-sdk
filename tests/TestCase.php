@@ -2,51 +2,40 @@
 
 declare(strict_types=1);
 
-namespace Lakeview\Sdk\Tests;
+namespace Lakeview\Laravel\Tests;
 
-use Carbon\CarbonInterval;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
-use Lakeview\Sdk\LakeviewSdkServiceProvider;
+use Lakeview\Laravel\LakeviewServiceProvider;
+use Laravel\Telescope\TelescopeServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
 use Saloon\Laravel\SaloonServiceProvider;
 
 abstract class TestCase extends Orchestra
 {
-    /** @var list<CarbonInterval> */
-    private array $slept = [];
-
     protected function setUp(): void
     {
         parent::setUp();
 
         Sleep::fake();
-        Sleep::whenFakingSleep(function (CarbonInterval $duration): void {
-            $this->slept[] = $duration;
-        });
 
-        // A storage transfer a test forgot to stub must fail, not reach the network.
+        // A storage transfer a test forgot to fake must fail, not reach the network.
         Http::preventStrayRequests();
     }
 
-    /**
-     * Every delay slept so far, in milliseconds.
-     *
-     * @return list<int>
-     */
-    public function pauses(): array
-    {
-        return array_map(static fn (CarbonInterval $duration): int => (int) $duration->totalMilliseconds, $this->slept);
-    }
-
-    /**
-     * @return array<int, class-string>
-     */
+    /** @return array<int, class-string> */
     protected function getPackageProviders($app): array
     {
         return [
+            TelescopeServiceProvider::class,
             SaloonServiceProvider::class,
-            LakeviewSdkServiceProvider::class,
+            LakeviewServiceProvider::class,
         ];
+    }
+
+    protected function defineEnvironment($app): void
+    {
+        $app['config']->set('lakeview-sdk.base_url', 'https://api.example.test/api/v1');
+        $app['config']->set('lakeview-sdk.token', 'test-token');
     }
 }

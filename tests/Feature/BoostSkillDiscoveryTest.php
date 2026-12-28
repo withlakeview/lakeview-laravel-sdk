@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Lakeview\Sdk\Lakeview;
+use Composer\InstalledVersions;
 
 /**
  * Boost needs a non-empty `name` and `description` in the frontmatter to load
@@ -28,37 +28,9 @@ it('ships the Boost skill file at the expected discovery path with valid frontma
         ->and($frontmatter['description'])->not->toBeEmpty();
 });
 
-it('carries a substantive body that teaches the SDK surface', function () use ($skillPath): void {
-    $contents = (string) file_get_contents($skillPath);
-
-    // Guards against accidental truncation or a frontmatter-only file.
-    expect(strlen($contents))->toBeGreaterThan(2000)
-        ->and($contents)->toContain('multipartUpload()->start(')
-        ->and($contents)->toContain('LakeviewException')
-        ->and($contents)->toContain('lakeview.webhook');
-});
-
-it('shows a call to every public resource method', function () use ($skillPath): void {
-    $skill = (string) file_get_contents($skillPath);
-    $missing = [];
-
-    foreach ((new ReflectionClass(Lakeview::class))->getMethods(ReflectionMethod::IS_PUBLIC) as $entry) {
-        $resource = (string) $entry->getReturnType();
-
-        if (! str_starts_with($resource, 'Lakeview\\Sdk\\Resources\\')) {
-            continue;
-        }
-
-        foreach ((new ReflectionClass($resource))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
-            $call = "{$entry->getName()}()->{$method->getName()}(";
-
-            if (! $method->isConstructor() && ! str_contains($skill, $call)) {
-                $missing[] = $call;
-            }
-        }
-    }
-
-    expect($missing)->toBe([], 'SKILL.md ships to consumers. Add an example for each call it does not show.');
+it('sends agents to a methods file that the installed SDK has', function () use ($skillPath): void {
+    expect(preg_match('{vendor/lakeview/php-sdk/(\S+\.md)}', (string) file_get_contents($skillPath), $path))->toBe(1)
+        ->and(InstalledVersions::getInstallPath('lakeview/php-sdk').'/'.$path[1])->toBeFile();
 });
 
 /**
