@@ -91,9 +91,13 @@ Lakeview posts without a CSRF token, so leave the path out of CSRF checks in `bo
 Lakeview signs each delivery twice, with the same secret:
 
 - `Lakeview-Signature` carries the time of sending and a signature over that time and the body. The middleware refuses it when the time is more than 5 minutes from your server's clock, earlier or later. So a delivery that someone captured stops passing 5 minutes after Lakeview sent it. Keep your server's clock right.
-- `Signature` is a signature over the body alone. It carries no time, so it passes for ever.
+- `Signature` is a signature over the body alone. It carries no time.
 
-A delivery that has `Lakeview-Signature` is judged by it alone. A delivery without it still passes on `Signature`, and that gives no protection against a replay: someone who captured a delivery can send it again with the new header left out. Set `LAKEVIEW_SDK_WEBHOOK_REQUIRE_TIMESTAMP=true` to refuse such a delivery. Lakeview plans to stop sending the body-only `Signature` header. It will give notice first; no date is set.
+When `Lakeview-Signature` is present, only that header decides whether the delivery passes. By default, a delivery without it is refused.
+
+For this release, set `LAKEVIEW_SDK_WEBHOOK_REQUIRE_TIMESTAMP=false` to accept a delivery on `Signature` alone. Anyone who captures the delivery can then send it again at any time. If your app published `config/lakeview-sdk.php`, check the `require_timestamp` line because the app keeps the value it was published with.
+
+Lakeview plans to stop sending the body-only `Signature` header. It will give notice first. No date is set.
 
 Inside the 5 minutes a captured delivery still passes, and Lakeview itself can deliver an event twice. So keep the `meta.event_id` of each event you handle, and ignore one you have seen.
 
@@ -105,7 +109,7 @@ Inside the 5 minutes a captured delivery still passes, and Lakeview itself can d
 | `token` | `LAKEVIEW_SDK_TOKEN` | Your API token. Without it the API answers 401. |
 | `webhook.secret` | `LAKEVIEW_SDK_WEBHOOK_SECRET` | The signing secret the `lakeview.webhook` middleware checks. A list `['new', 'old']` accepts both while you rotate. |
 | `webhook.tolerance` | `LAKEVIEW_SDK_WEBHOOK_TOLERANCE` | How many seconds the time in `Lakeview-Signature` may differ from your server's clock. Defaults to 300. |
-| `webhook.require_timestamp` | `LAKEVIEW_SDK_WEBHOOK_REQUIRE_TIMESTAMP` | `true` refuses a delivery without `Lakeview-Signature`. Defaults to `false`. |
+| `webhook.require_timestamp` | `LAKEVIEW_SDK_WEBHOOK_REQUIRE_TIMESTAMP` | `true` refuses a delivery without `Lakeview-Signature`. Defaults to `true`. |
 
 `php artisan vendor:publish --tag=lakeview-sdk-config` copies the file to `config/lakeview-sdk.php`.
 

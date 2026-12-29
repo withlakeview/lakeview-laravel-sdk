@@ -38,7 +38,7 @@ Every failure is a `Lakeview\Sdk\LakeviewException`; tell errors apart by `$exce
 
 ## Webhooks
 
-Put the `lakeview.webhook` middleware on the route that receives deliveries. It answers 403 unless the delivery is signed with `webhook.secret`. A delivery with a `Lakeview-Signature` header (`t=<seconds>,v1=<hex>`, the HMAC-SHA256 of the time, a dot and the raw body) must match it and be at most `webhook.tolerance` seconds (300) from the server's clock. A delivery without it passes on the `Signature` header, the HMAC-SHA256 of the raw body alone, unless `webhook.require_timestamp` is true; turn that on to stop a replayed delivery, and ignore a `meta.event_id` already handled. The secret may be a list `['new', 'old']` while you rotate. Match the delivery's `event` against the plain event name, such as `processing.completed`.
+Put the `lakeview.webhook` middleware on the route that receives deliveries. It answers 403 unless the delivery is signed with `webhook.secret`. A delivery with a `Lakeview-Signature` header (`t=<seconds>,v1=<hex>`, the HMAC-SHA256 of the time, a dot and the raw body) must match it and be at most `webhook.tolerance` seconds (300) from the server's clock. By default, the middleware refuses a delivery without `Lakeview-Signature`. For this release only, set `LAKEVIEW_SDK_WEBHOOK_REQUIRE_TIMESTAMP=false` to accept `Signature` alone when that header is missing. It signs only the body, so a captured delivery can pass at any time. Ignore a `meta.event_id` you have already handled. The secret may be a list `['new', 'old']` while you rotate. Match the delivery's `event` against the plain event name, such as `processing.completed`.
 
 ```php
 Route::post('/webhooks/lakeview', LakeviewWebhookController::class)->middleware('lakeview.webhook');

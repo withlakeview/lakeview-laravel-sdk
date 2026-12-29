@@ -37,23 +37,20 @@ return [
     | Lakeview webhooks against. To rotate, set a list ['new', 'old'] and
     | remove the old secret once deliveries signed with it have stopped.
     |
-    | Lakeview sends `Lakeview-Signature: t=<seconds>,v1=<hex>`, where the hex
-    | is hash_hmac('sha256', $seconds.'.'.$rawBody, $secret). A delivery whose
-    | time is more than `tolerance` seconds from this server's clock, earlier
-    | or later, is refused, so a captured delivery cannot be sent again later.
+    | Lakeview-Signature signs the time and the raw body. The middleware refuses
+    | a delivery if the time differs from this server's clock by more than
+    | `tolerance` seconds or if the header is missing.
     |
-    | Lakeview also sends hash_hmac('sha256', $rawBody, $secret) in a
-    | `Signature` header, which carries no time. A delivery without
-    | `Lakeview-Signature` passes on it alone. Set `require_timestamp` to true
-    | to refuse such a delivery: without that, someone replaying a captured
-    | delivery can leave the timestamped header out.
+    | Set LAKEVIEW_SDK_WEBHOOK_REQUIRE_TIMESTAMP=false to accept a delivery
+    | without Lakeview-Signature on Signature alone. Signature covers only the
+    | body, so a captured delivery then passes again at any time.
     |
     */
 
     'webhook' => [
         'secret' => env('LAKEVIEW_SDK_WEBHOOK_SECRET'),
         'tolerance' => (int) env('LAKEVIEW_SDK_WEBHOOK_TOLERANCE', 300),
-        'require_timestamp' => (bool) env('LAKEVIEW_SDK_WEBHOOK_REQUIRE_TIMESTAMP', false),
+        'require_timestamp' => (bool) env('LAKEVIEW_SDK_WEBHOOK_REQUIRE_TIMESTAMP', true),
     ],
 
 ];

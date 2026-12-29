@@ -21,40 +21,42 @@ function deliver(string $signature, string $header = 'HTTP_SIGNATURE'): TestResp
     return test()->call('POST', '/webhook-test', server: [$header => $signature], content: DELIVERY);
 }
 
-function signedDelivery(string $secret = 'test-secret'): TestResponse
+function signedDelivery(): TestResponse
 {
-    return deliver(hash_hmac('sha256', DELIVERY, $secret));
+    return deliver(hash_hmac('sha256', DELIVERY, 'test-secret'));
 }
 
-function timestampedDelivery(int $time): TestResponse
+function timestampedDelivery(?int $time = null, string $secret = 'test-secret'): TestResponse
 {
-    return deliver("t={$time},v1=".hash_hmac('sha256', $time.'.'.DELIVERY, 'test-secret'), 'HTTP_LAKEVIEW_SIGNATURE');
+    $time ??= time();
+
+    return deliver("t={$time},v1=".hash_hmac('sha256', $time.'.'.DELIVERY, $secret), 'HTTP_LAKEVIEW_SIGNATURE');
 }
 
 it('lets a delivery signed with the configured secret through and answers 403 to any other', function (): void {
-    signedDelivery()->assertOk();
-    signedDelivery('other-secret')->assertForbidden();
+    timestampedDelivery()->assertOk();
+    timestampedDelivery(secret: 'other-secret')->assertForbidden();
 });
 
 it('works as a class name too', function (): void {
     Route::post('/webhook-test', static fn (): Response => response('ok'))->middleware(VerifyWebhookSignature::class);
 
-    signedDelivery()->assertOk();
-    signedDelivery('other-secret')->assertForbidden();
+    timestampedDelivery()->assertOk();
+    timestampedDelivery(secret: 'other-secret')->assertForbidden();
 });
 
 it('accepts both secrets of a rotation list', function (): void {
     config()->set('lakeview-sdk.webhook.secret', ['new-secret', 'test-secret']);
 
-    signedDelivery('new-secret')->assertOk();
-    signedDelivery('test-secret')->assertOk();
-    signedDelivery('retired-secret')->assertForbidden();
+    timestampedDelivery(secret: 'new-secret')->assertOk();
+    timestampedDelivery(secret: 'test-secret')->assertOk();
+    timestampedDelivery(secret: 'retired-secret')->assertForbidden();
 });
 
 it('refuses every delivery when no usable secret is configured', function (mixed $secret): void {
     config()->set('lakeview-sdk.webhook.secret', $secret);
 
-    signedDelivery('')->assertForbidden();
+    timestampedDelivery(secret: '')->assertForbidden();
 })->with([
     'null' => [null],
     'empty string' => [''],
@@ -69,11 +71,20 @@ it('reads the tolerance from config', function (): void {
     timestampedDelivery(time() - 90)->assertForbidden();
 });
 
-it('refuses a delivery without a time when config asks for one', function (): void {
-    config()->set('lakeview-sdk.webhook.require_timestamp', true);
+it('requires a timestamp unless config turns that off', function (array $webhookConfig): void {
+    config()->set('lakeview-sdk.webhook', $webhookConfig);
 
     signedDelivery()->assertForbidden();
-    timestampedDelivery(time())->assertOk();
+    timestampedDelivery()->assertOk();
+})->with([
+    'the package default' => [fn (): array => config('lakeview-sdk.webhook')],
+    'a published config without the key' => [['secret' => 'test-secret']],
+]);
+
+it('accepts Signature alone when require_timestamp is false', function (): void {
+    config()->set('lakeview-sdk.webhook.require_timestamp', false);
+
+    signedDelivery()->assertOk();
 });
 
 it('follows the time that a test travels to, and leaves the clock of other Saloon clients alone', function (): void {
