@@ -25,7 +25,11 @@ The client and every API call are in the PHP SDK, with the API spec, the generat
 
 - Coding standards: `.ai/rules/app.md` (`src/**`), `.ai/rules/tests.md` (`tests/**`), `.ai/rules/comments.md` (`src/**`, `tests/**`, `scripts/**`, `config/**`), `.ai/rules/domain-language.md` (`src/**`, `tests/**`).
 - Every public class, config key, environment variable and middleware alias is used by outside apps. A change that breaks a caller is `feat!`.
-- Commit types follow release-please: any type with a visible changelog section in `release-please-config.json` (`feat:`, `fix:`, `perf:`, `revert:`, `refactor:`, `docs:`) cuts a release, and `scripts/release.sh`, run from a clean checkout of main, opens its release PR, waits for its checks on GitHub, merges it and tags the release. It needs `RELEASE_PLEASE_TOKEN`, a token for this repository alone (`scripts/release-tool/README.md`). Cleanup that must not release is `chore:`, `test:`, `build:`, `ci:` or `style:`.
+- Commit types follow release-please: any type with a visible changelog section in `release-please-config.json` (`feat:`, `fix:`, `perf:`, `revert:`, `refactor:`, `docs:`) belongs in the next release. Cleanup that must not release is `chore:`, `test:`, `build:`, `ci:` or `style:`.
+- A release is made by hand with the `gh` login; no other token is needed. Pre-1.0, a breaking change is a minor bump and anything else a patch.
+    1. From main, open a PR titled `chore(main): release X.Y.Z` that changes only `CHANGELOG.md` and `.release-please-manifest.json`. The new `CHANGELOG.md` section is in release-please's format (see the earlier sections) and lists every breaking change and every commit since the last tag whose type has a visible section in `release-please-config.json`, each with its PR and commit.
+    2. Once `CI Gate` has passed, squash-merge it with `gh pr merge <n> --squash`.
+    3. `gh release create vX.Y.Z --target <merge commit> --title vX.Y.Z --notes-file <a file holding the new section>`. Packagist picks the tag up by itself; check https://repo.packagist.org/p2/lakeview/laravel-sdk.json.
 - `resources/boost/` ships to consumers' Laravel Boost; Boost reads it only from packages that an app requires directly, so it stays here and points to the PHP SDK's `docs/methods.md` for the calls.
 - Never cite a document by section number. Say the rule in plain words, or quote it.
 
