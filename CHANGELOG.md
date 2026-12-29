@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.19.0](https://github.com/withlakeview/lakeview-laravel-sdk/compare/v0.18.0...v0.19.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* webhook.require_timestamp defaults to true, so the lakeview.webhook middleware refuses a delivery that has no Lakeview-Signature header. Set LAKEVIEW_SDK_WEBHOOK_REQUIRE_TIMESTAMP=false to accept it for this release. An app that published config/lakeview-sdk.php keeps the require_timestamp value written there.
+
+### Features
+
+* require lakeview/php-sdk ^0.19 ([#4](https://github.com/withlakeview/lakeview-laravel-sdk/issues/4)) ([bc756c6](https://github.com/withlakeview/lakeview-laravel-sdk/commit/bc756c61ba2ee7ab016be434315ebdcb6e57a971))
+* the webhook middleware refuses a delivery without a timestamp by default ([#3](https://github.com/withlakeview/lakeview-laravel-sdk/issues/3)) ([602a299](https://github.com/withlakeview/lakeview-laravel-sdk/commit/602a29923ed7ea6a561d606378ecfeee087d87bd))
+
+New API calls and fixes of the client are in the [PHP SDK's changelog](https://github.com/withlakeview/lakeview-php-sdk/blob/main/CHANGELOG.md).
+
 ## [0.18.0](https://github.com/withlakeview/lakeview-laravel-sdk/compare/v0.17.0...v0.18.0) (2026-12-28)
 
 
