@@ -41,7 +41,7 @@ final class VerifyWebhookSignature
                 body: $request->getContent(),
                 headers: $request->headers->all(),
                 tolerance: (int) (config('lakeview-sdk.webhook.tolerance') ?? 300),
-                requireTimestamp: (bool) config('lakeview-sdk.webhook.require_timestamp'),
+                requireTimestamp: (bool) (config('lakeview-sdk.webhook.require_timestamp') ?? true),
             );
         } finally {
             Config::setClock($clock);
