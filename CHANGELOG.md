@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.20.0](https://github.com/withlakeview/lakeview-laravel-sdk/compare/v0.19.0...v0.20.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* this package requires lakeview/php-sdk ^0.20, whose breaking changes reach an app through it: `multipartUpload()->start()` takes the content type as its second argument (`start($path, 'video/mp4')`), an upload has no pause, `LakeviewException::$category` is only the API's `meta.category`, and `VideoData` has two new constructor arguments, `searchListing` and `searchMarkup`. See the lakeview/php-sdk 0.20.0 changelog.
+
+### Features
+
+* require lakeview/php-sdk ^0.20, and an upload names its content type ([#8](https://github.com/withlakeview/lakeview-laravel-sdk/issues/8)) ([2b4b040](https://github.com/withlakeview/lakeview-laravel-sdk/commit/2b4b040569f1017cdd623614533f53f012f010a1))
+
 ## [0.19.0](https://github.com/withlakeview/lakeview-laravel-sdk/compare/v0.18.0...v0.19.0) (2026-12-29)
 
 
