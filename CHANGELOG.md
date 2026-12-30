@@ -11,7 +11,7 @@
 
 * require lakeview/php-sdk ^0.20, and an upload names its content type ([#8](https://github.com/withlakeview/lakeview-laravel-sdk/issues/8)) ([2b4b040](https://github.com/withlakeview/lakeview-laravel-sdk/commit/2b4b040569f1017cdd623614533f53f012f010a1))
 
-The next release reads older Lakeview servers. It takes the PHP SDK release after 0.20.0, in which a field an older Lakeview does not send yet reads as empty instead of throwing `LakeviewException` (`missing_field`). With 0.20.0, `exports()->manifestForVideo()` and `exports()->get()` of a finished Export throw until Lakeview sends `skipped`.
+The next release of this package requires lakeview/php-sdk ^0.21. From 0.21.0 the PHP SDK reads a field Lakeview does not send yet as empty instead of throwing `LakeviewException` (`missing_field`), so it reads older Lakeview servers. `composer update` alone does not bring it, because this release accepts only ^0.20. With PHP SDK 0.20.0, `exports()->manifestForVideo()` and `exports()->get()` of a finished Export throw until Lakeview sends `skipped`.
 
 ## [0.19.0](https://github.com/withlakeview/lakeview-laravel-sdk/compare/v0.18.0...v0.19.0) (2026-12-29)
 
