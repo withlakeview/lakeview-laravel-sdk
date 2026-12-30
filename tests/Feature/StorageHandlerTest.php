@@ -29,7 +29,7 @@ function telescopeEntries(): string
 it('sends file parts through Http::fake(), which records them', function (): void {
     Http::fake(['storage.example.test/*' => Http::response('', 200, ['ETag' => '"etag"'])]);
 
-    $upload = app(Lakeview::class)->multipartUpload()->start(tempUploadFile());
+    $upload = app(Lakeview::class)->multipartUpload()->start(tempUploadFile(), 'video/mp4');
 
     expect($upload->video->id)->toBe('vid-1');
     Http::assertSentInOrder([
@@ -41,7 +41,7 @@ it('sends file parts through Http::fake(), which records them', function (): voi
 it('refuses a file part that a test did not fake', function (): void {
     Http::fake(['other.example.test/*' => Http::response()]);
 
-    expect(static fn () => app(Lakeview::class)->multipartUpload()->start(tempUploadFile()))
+    expect(static fn () => app(Lakeview::class)->multipartUpload()->start(tempUploadFile(), 'video/mp4'))
         ->toThrow(static function (LakeviewException $exception): void {
             expect($exception->kind)->toBe('storage')
                 ->and($exception->getMessage())->toContain('StrayRequestException');
@@ -53,7 +53,7 @@ it('sends a file part over the network when nothing is faked', function (): void
     Http::allowStrayRequests();
 
     // Nothing listens on port 1, so only a part that went out can fail this way.
-    expect(static fn () => app(Lakeview::class)->multipartUpload()->start(tempUploadFile()))
+    expect(static fn () => app(Lakeview::class)->multipartUpload()->start(tempUploadFile(), 'video/mp4'))
         ->toThrow(LakeviewException::class, 'ConnectException');
 });
 
@@ -74,7 +74,7 @@ it('keeps presigned addresses from Telescope and from global Http middleware', f
 
     $seen = [];
     Telescope::flushEntries();
-    rescue(static fn () => app(Lakeview::class)->multipartUpload()->start(tempUploadFile()), report: false);
+    rescue(static fn () => app(Lakeview::class)->multipartUpload()->start(tempUploadFile(), 'video/mp4'), report: false);
 
     expect($seen)->toBe([])
         ->and(telescopeEntries())->toContain('https://api.example.test/api/v1/uploads')->not->toContain('X-Amz-Signature=sig-');

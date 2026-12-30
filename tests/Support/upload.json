@@ -76,6 +76,8 @@
                 },
                 "field_schema_id": "12",
                 "not_matching_fields": [],
+                "search_listing": false,
+                "search_markup": null,
                 "created_at": "2025-01-15T10:00:00Z",
                 "updated_at": "2025-01-15T10:05:00Z"
             },
