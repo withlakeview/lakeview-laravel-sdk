@@ -28,7 +28,7 @@ use Lakeview\Sdk\Lakeview;
 
 Artisan::command('lakeview:quick-start', function (Lakeview $lakeview): void {
     // Upload the file. The SDK splits it into parts and finishes the upload.
-    $upload = $lakeview->multipartUpload()->start(storage_path('app/intro.mp4'));
+    $upload = $lakeview->multipartUpload()->start(storage_path('app/intro.mp4'), 'video/mp4');
 
     // Lakeview now processes the video. Ask every two seconds until it is done.
     $video = $lakeview->videos()->get($upload->video->id);

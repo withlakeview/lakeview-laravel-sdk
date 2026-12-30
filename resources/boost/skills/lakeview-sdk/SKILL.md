@@ -31,7 +31,7 @@ use Lakeview\Sdk\Lakeview;
 
 $lakeview = app(Lakeview::class);
 $video = $lakeview->videos()->get($videoId, include: ['renditions', 'assets']); // VideoData
-$upload = $lakeview->multipartUpload()->start(storage_path('app/intro.mp4')); // $upload->video
+$upload = $lakeview->multipartUpload()->start(storage_path('app/intro.mp4'), 'video/mp4'); // $upload->video
 ```
 
 Every failure is a `Lakeview\Sdk\LakeviewException`; tell errors apart by `$exception->kind`.
